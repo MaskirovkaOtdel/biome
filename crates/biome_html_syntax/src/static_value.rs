@@ -58,8 +58,15 @@ impl StaticValue {
             | Self::BigInt(token) => token.text_trimmed(),
             Self::String(token) => {
                 let text = token.text_trimmed();
-                // Strip outer HTML attribute delimiter quotes
-                let inner = if text.len() >= 2
+                // Strip the delimiters of an HTML string literal. Unquoted
+                // attribute values use the same token kind, so delimiters are
+                // only stripped when the text starts and ends with the same
+                // quote or backtick.
+                let bytes = text.as_bytes();
+                let is_delimited = bytes.len() >= 2
+                    && matches!(bytes[0], b'"' | b'\'' | b'`')
+                    && bytes[bytes.len() - 1] == bytes[0];
+                let inner = if is_delimited
                     && matches!(token.kind(), HtmlSyntaxKind::HTML_STRING_LITERAL)
                 {
                     // SAFETY: delimiter is a single ASCII character at both ends
@@ -143,5 +150,63 @@ impl StaticValue {
 impl AsRef<str> for StaticValue {
     fn as_ref(&self) -> &str {
         self.text()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use biome_html_factory::syntax::HtmlElement;
+    use biome_html_parser::{HtmlParserOptions, parse_html};
+    use biome_rowan::AstNode;
+
+    use super::StaticValue;
+    use crate::{HtmlSyntaxKind, HtmlSyntaxToken};
+
+    fn attribute_value(html: &str) -> String {
+        let parsed = parse_html(html, HtmlParserOptions::default());
+        let element = parsed
+            .tree()
+            .syntax()
+            .descendants()
+            .find_map(HtmlElement::cast)
+            .unwrap();
+        let attributes = element.opening_element().unwrap().attributes();
+        let [attribute] = attributes.find_multiple_attributes_by_name(&["data-value"]);
+        attribute
+            .unwrap()
+            .as_static_value()
+            .unwrap()
+            .text()
+            .to_string()
+    }
+
+    #[test]
+    fn text_strips_double_quotes() {
+        assert_eq!(
+            attribute_value(r#"<div data-value="module"></div>"#),
+            "module"
+        );
+    }
+
+    #[test]
+    fn text_strips_single_quotes() {
+        assert_eq!(attribute_value("<div data-value='module'></div>"), "module");
+    }
+
+    #[test]
+    fn text_keeps_unquoted_value() {
+        assert_eq!(attribute_value("<div data-value=module></div>"), "module");
+    }
+
+    #[test]
+    fn text_keeps_short_unquoted_value() {
+        assert_eq!(attribute_value("<div data-value=ts></div>"), "ts");
+    }
+
+    #[test]
+    fn text_strips_backtick_delimiters() {
+        let token =
+            HtmlSyntaxToken::new_detached(HtmlSyntaxKind::HTML_STRING_LITERAL, "`module`", [], []);
+        assert_eq!(StaticValue::String(token).text(), "module");
     }
 }
