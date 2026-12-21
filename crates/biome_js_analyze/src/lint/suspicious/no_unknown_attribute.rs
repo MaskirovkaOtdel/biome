@@ -22,6 +22,7 @@ declare_lint_rule! {
     ///
     /// Transition event handlers (`onTransitionCancel`, `onTransitionRun`, `onTransitionStart`, and their capture variants)
     /// require a React dependency range in `package.json` that allows React 19 or later.
+    /// If no `package.json` is found, React 19 or later is assumed.
     ///
     /// Fullscreen event handlers (`onFullscreenChange`, `onFullscreenError`, and their capture variants),
     /// `credentialless`, and `maskType` require a React dependency range in `package.json` that allows React 19.3 or later.
@@ -1069,10 +1070,13 @@ fn get_standard_name(ctx: &RuleContext<NoUnknownAttribute>, name: &str) -> Optio
     if let Some(&standard_name) = DOM_ATTRIBUTE_LOOKUP.get(name) {
         return Some(standard_name);
     }
-    let is_react_19_or_later = ctx
-        .manifest
-        .as_ref()
-        .is_some_and(|manifest| manifest.matches_dependency("react", ">=19.0.0"));
+    // Without a manifest, the React version is unknown. Assume React 19 or
+    // later in that case, so that standalone files and projects without a
+    // `package.json` don't get React 19 properties reported as unknown.
+    let is_react_19_or_later = match ctx.manifest.as_ref() {
+        Some(manifest) => manifest.matches_dependency("react", ">=19.0.0"),
+        None => true,
+    };
 
     if is_react_19_or_later {
         if let Some(prop) = find_ignore_ascii_case(REACT_19_PROPS, name) {
