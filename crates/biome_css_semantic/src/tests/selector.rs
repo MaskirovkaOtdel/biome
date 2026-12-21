@@ -161,7 +161,6 @@ fn test_resolve_selector_no_ampersand_with_parents() {
 }
 
 #[test]
-#[ignore]
 fn test_resolve_selector_with_complex_parent() {
     let css = r#"
             .menu > ul {

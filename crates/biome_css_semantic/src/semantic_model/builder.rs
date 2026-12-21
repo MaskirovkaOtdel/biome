@@ -1,7 +1,7 @@
 use biome_css_syntax::{
-    AnyCssRoot, CssContainerAtRule, CssDeclaration, CssLanguage, CssMediaAtRule, CssScopeAtRule,
-    CssStartingStyleAtRule, CssSupportsAtRule, CssSyntaxKind, CssSyntaxToken, ScssAtRootAtRule, T,
-    single_expression_item,
+    AnyCssRoot, CssContainerAtRule, CssDeclaration, CssLanguage, CssMediaAtRule,
+    CssRelativeSelector, CssScopeAtRule, CssStartingStyleAtRule, CssSupportsAtRule, CssSyntaxKind,
+    CssSyntaxToken, ScssAtRootAtRule, T, single_expression_item,
 };
 use biome_rowan::{AstNode, AstPtr, SyntaxKindSet, TextRange, TokenText};
 use rustc_hash::FxHashMap;
@@ -216,7 +216,21 @@ impl SemanticModelBuilder {
             }
             SemanticEvent::SelectorDeclaration { node, specificity } => {
                 if let Some(&current_rule_id) = self.current_rule_stack.last() {
-                    let current_tokens = selector_tokens(&node);
+                    let mut current_tokens = selector_tokens(&node);
+                    // A nested selector with a leading combinator, such as
+                    // `> li`, is stored in a `CssRelativeSelector` node whose
+                    // combinator token sits outside the inner selector node,
+                    // so `selector_tokens` does not collect it. Prepend it so
+                    // resolution joins the parent with that combinator instead
+                    // of a descendant combinator.
+                    if let Some(combinator) = node
+                        .syntax()
+                        .parent()
+                        .and_then(CssRelativeSelector::cast)
+                        .and_then(|relative| relative.combinator())
+                    {
+                        current_tokens.insert(0, combinator);
+                    }
                     let nesting_selector_count = current_tokens
                         .iter()
                         .filter(|token| token.kind() == CssSyntaxKind::AMP)
