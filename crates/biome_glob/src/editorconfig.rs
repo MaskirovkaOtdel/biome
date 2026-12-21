@@ -225,6 +225,10 @@ fn convert_glob(mut pattern: String) -> Result<String, EditorconfigGlobError> {
             indexes: std::ops::Range<usize>,
             range: std::ops::Range<isize>,
         },
+        Replace {
+            indexes: std::ops::Range<usize>,
+            content: String,
+        },
     }
     // As in the reference implementation, a single unmatched brace makes every brace literal.
     // For example, `{a,{b,c}` only matches the file named `{a,{b,c}`.
@@ -296,6 +300,14 @@ fn convert_glob(mut pattern: String) -> Result<String, EditorconfigGlobError> {
                             break;
                         }
                         Some((j, b']')) => {
+                            if let Some(replacement) =
+                                rewrite_bracket_expression(&pattern[i..=j])
+                            {
+                                changes.push(StrOp::Replace {
+                                    indexes: i..(j + 1),
+                                    content: replacement,
+                                });
+                            }
                             it.nth(j - i - 1);
                             break;
                         }
@@ -375,11 +387,15 @@ fn convert_glob(mut pattern: String) -> Result<String, EditorconfigGlobError> {
     changes.sort_by_key(|change| match change {
         StrOp::Insert { index, .. } => *index,
         StrOp::ConvertNumericRange { indexes, .. } => indexes.start,
+        StrOp::Replace { indexes, .. } => indexes.start,
     });
     for change in changes.into_iter().rev() {
         match change {
             StrOp::Insert { index, content } => {
                 pattern.insert_str(index, content);
+            }
+            StrOp::Replace { indexes, content } => {
+                pattern.replace_range(indexes, &content);
             }
             StrOp::ConvertNumericRange { indexes, range } => {
                 let mut replacement = String::with_capacity(range.len() * 2);
@@ -399,6 +415,156 @@ fn convert_glob(mut pattern: String) -> Result<String, EditorconfigGlobError> {
         pattern.insert_str(0, "**/");
     }
     Ok(pattern)
+}
+
+/// Rewrites a bracket expression that contains `\]` escapes into an equivalent
+/// expression without them, or returns `None` when the expression contains no
+/// `\]` escape.
+///
+/// `globset` reads a backslash inside a bracket expression as a literal member
+/// and closes the expression at the escaped `]`, while a `]` in first position
+/// is a literal member. Each escaped `]` therefore moves behind the opening
+/// bracket, or behind the negation marker. A range keeps the escaped `]` as an
+/// endpoint: `[\]-z]` becomes `[]-z]`, and `[A-\]` becomes `[]A-\]`, where the
+/// `\` covers the part of the range below `]`.
+fn rewrite_bracket_expression(class: &str) -> Option<String> {
+    #[derive(Clone, Copy)]
+    enum ItemKind {
+        Plain(char),
+        Escaped(char),
+    }
+    struct Item {
+        range: std::ops::Range<usize>,
+        kind: ItemKind,
+    }
+
+    let content_start = if matches!(class.as_bytes().get(1), Some(b'!' | b'^')) {
+        2
+    } else {
+        1
+    };
+    let content = &class[content_start..class.len() - 1];
+    let mut items = Vec::new();
+    let mut char_indices = content.char_indices();
+    while let Some((start, c)) = char_indices.next() {
+        if c == '\\' {
+            match char_indices.next() {
+                Some((_, escaped)) => items.push(Item {
+                    range: start..(start + c.len_utf8() + escaped.len_utf8()),
+                    kind: ItemKind::Escaped(escaped),
+                }),
+                None => items.push(Item {
+                    range: start..(start + c.len_utf8()),
+                    kind: ItemKind::Plain(c),
+                }),
+            }
+        } else {
+            items.push(Item {
+                range: start..(start + c.len_utf8()),
+                kind: ItemKind::Plain(c),
+            });
+        }
+    }
+    if !items
+        .iter()
+        .any(|item| matches!(item.kind, ItemKind::Escaped(']')))
+    {
+        return None;
+    }
+    // `front` holds the relocated `]` and, when present, the one range that
+    // starts at it. `tail` holds the remaining members in their original order.
+    let mut front = String::new();
+    let mut tail = String::new();
+    let mut pushed = vec![false; items.len()];
+    let mut consumed = vec![false; items.len()];
+    let mut front_has_range = false;
+    for idx in 0..items.len() {
+        if consumed[idx] || pushed[idx] {
+            continue;
+        }
+        let item = &items[idx];
+        match item.kind {
+            ItemKind::Escaped(']') => {
+                // Range with `]` as its left endpoint, such as `\]` in `[\]-z]`.
+                let range_endpoint = if idx + 2 < items.len()
+                    && matches!(items[idx + 1].kind, ItemKind::Plain('-'))
+                    && !consumed[idx + 1]
+                    && !pushed[idx + 1]
+                {
+                    Some(items[idx + 2].kind)
+                } else {
+                    None
+                };
+                if let Some(endpoint) = range_endpoint {
+                    consumed[idx] = true;
+                    consumed[idx + 1] = true;
+                    consumed[idx + 2] = true;
+                    match endpoint {
+                        // `\]-\]` is the single character `]`.
+                        ItemKind::Escaped(']') => {
+                            if front.is_empty() {
+                                front.push(']');
+                            }
+                        }
+                        ItemKind::Plain(c) | ItemKind::Escaped(c) => {
+                            if !front_has_range && (front.is_empty() || front == "]") {
+                                front = format!("]-{c}");
+                                front_has_range = true;
+                            } else {
+                                // Only one range can start at the relocated `]`.
+                                // Any other endpoint stays a plain member.
+                                let endpoint_item = &items[idx + 2];
+                                tail.push_str(&content[endpoint_item.range.clone()]);
+                                pushed[idx + 2] = true;
+                            }
+                        }
+                    }
+                } else if idx >= 2
+                    && matches!(items[idx - 1].kind, ItemKind::Plain('-'))
+                    && pushed[idx - 1]
+                    && pushed[idx - 2]
+                    && !matches!(items[idx - 2].kind, ItemKind::Plain('-'))
+                {
+                    // Range with `]` as its right endpoint. The relocated `]`
+                    // covers the endpoint itself, and the `\` appended in its
+                    // place covers the rest of the range, because `\` is the
+                    // character right before `]`.
+                    tail.push('\\');
+                    if front.is_empty() {
+                        front.push(']');
+                    }
+                    consumed[idx] = true;
+                } else {
+                    if front.is_empty() {
+                        front.push(']');
+                    }
+                    consumed[idx] = true;
+                }
+            }
+            _ => {
+                tail.push_str(&content[item.range.clone()]);
+                pushed[idx] = true;
+            }
+        }
+    }
+    // A `-` that opens the expression is a literal member. Behind the
+    // relocated `]` it would instead open a range, so it moves to the end of
+    // the expression, where a `-` is a literal member too.
+    let first_item_is_literal_dash = matches!(
+        items.first().map(|item| item.kind),
+        Some(ItemKind::Plain('-'))
+    ) && pushed[0]
+        && !(items.len() > 2 && matches!(items[1].kind, ItemKind::Plain('-')));
+    if first_item_is_literal_dash && tail.len() > 1 && tail.starts_with('-') {
+        tail.remove(0);
+        tail.push('-');
+    }
+    let mut result = String::with_capacity(class.len() + 1);
+    result.push_str(&class[..content_start]);
+    result.push_str(&front);
+    result.push_str(&tail);
+    result.push(']');
+    Some(result)
 }
 
 /// Returns `true` if every `{` in `pattern` is closed by a later `}` and every `}` closes an
@@ -448,7 +614,14 @@ mod tests {
         assert_eq!(convert_valid_glob("**a"), "**/*a");
         assert_eq!(convert_valid_glob("***"), "**/*");
 
-        assert_eq!(convert_valid_glob(r"[\]a]"), r"**/[\]a]");
+        assert_eq!(convert_valid_glob(r"[\]a]"), r"**/[]a]");
+        assert_eq!(convert_valid_glob(r"[!\]ab]"), r"**/[!]ab]");
+        assert_eq!(convert_valid_glob(r"[a\]b]"), r"**/[]ab]");
+        assert_eq!(convert_valid_glob(r"[\]]"), r"**/[]]");
+        assert_eq!(convert_valid_glob(r"[\]-z]"), r"**/[]-z]");
+        assert_eq!(convert_valid_glob(r"[x\]-z]"), r"**/[]-zx]");
+        assert_eq!(convert_valid_glob(r"[A-\]b]"), r"**/[]A-\b]");
+        assert_eq!(convert_valid_glob(r"[-\]a]"), r"**/[]a-]");
         assert_eq!(convert_valid_glob("[a/b]"), r"\[a/b]");
 
         assert_eq!(convert_valid_glob("{}"), r"**/\{\}");
@@ -601,17 +774,67 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "tests that should pass and we don't support yet"]
     fn test_editorconfig_glob_brackets_2() {
         let mut glob: EditorconfigGlob;
 
         // close bracket inside
         glob = r"[\]ab].g".parse().unwrap();
         assert!(is_matching(&glob, "].g"));
+        assert!(is_matching(&glob, "a.g"));
+        assert!(is_matching(&glob, "b.g"));
+        assert!(!is_matching(&glob, "c.g"));
 
         // negative close bracket inside
         glob = r"[!\]ab].g".parse().unwrap();
         assert!(is_matching(&glob, "c.g"));
+        assert!(!is_matching(&glob, "].g"));
+        assert!(!is_matching(&glob, "a.g"));
+
+        // close bracket inside, not in first position
+        glob = r"[a\]b].g".parse().unwrap();
+        assert!(is_matching(&glob, "].g"));
+        assert!(is_matching(&glob, "a.g"));
+        assert!(is_matching(&glob, "b.g"));
+        assert!(!is_matching(&glob, "c.g"));
+
+        // negative close bracket inside, not in first position
+        glob = r"[!a\]b].g".parse().unwrap();
+        assert!(is_matching(&glob, "c.g"));
+        assert!(!is_matching(&glob, "].g"));
+        assert!(!is_matching(&glob, "a.g"));
+
+        // only an escaped close bracket inside
+        glob = r"[\]].g".parse().unwrap();
+        assert!(is_matching(&glob, "].g"));
+        assert!(!is_matching(&glob, "a.g"));
+
+        // only an escaped close bracket inside a negative class
+        glob = r"[!\]].g".parse().unwrap();
+        assert!(is_matching(&glob, "a.g"));
+        assert!(!is_matching(&glob, "].g"));
+
+        // escaped close bracket next to a literal dash
+        glob = r"[-\]a].g".parse().unwrap();
+        assert!(is_matching(&glob, "-.g"));
+        assert!(is_matching(&glob, "].g"));
+        assert!(is_matching(&glob, "a.g"));
+        assert!(!is_matching(&glob, "b.g"));
+
+        // escaped close bracket as the start of a range
+        glob = r"[x\]-z].g".parse().unwrap();
+        assert!(is_matching(&glob, "].g"));
+        assert!(is_matching(&glob, "a.g"));
+        assert!(is_matching(&glob, "x.g"));
+        assert!(!is_matching(&glob, r"\.g"));
+        assert!(!is_matching(&glob, "{.g"));
+
+        // escaped close bracket as the end of a range
+        glob = r"[A-\]b].g".parse().unwrap();
+        assert!(is_matching(&glob, "K.g"));
+        assert!(is_matching(&glob, "].g"));
+        assert!(is_matching(&glob, "b.g"));
+        assert!(!is_matching(&glob, "a.g"));
+        assert!(!is_matching(&glob, "c.g"));
     }
 
     #[test]
