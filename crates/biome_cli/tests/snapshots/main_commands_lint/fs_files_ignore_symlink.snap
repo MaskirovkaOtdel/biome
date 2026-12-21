@@ -1,0 +1,15 @@
+---
+source: crates/biome_cli/tests/snap_test.rs
+expression: redactor(content)
+---
+## Command
+
+```shell
+biome lint --config-path '<TEMP_DIR>/lint_rome_test_files_ignore_symlink' --write --unsafe '<TEMP_DIR>/lint_rome_test_files_ignore_symlink/src'
+```
+
+# Emitted Messages
+
+```block
+Checked 2 files in <TIME>. Fixed 2 files.
+```
