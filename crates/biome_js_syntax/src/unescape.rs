@@ -99,8 +99,9 @@ pub fn unescape_js_string(text: TokenText) -> Text {
         Hex4Digits(u8, u32),
         // `\xXX`
         HexEscape(u8, u8),
-        // `\0...`
-        LegacyOctal,
+        // Legacy octal escape: the accumulated value, and how many more
+        // octal digits may still belong to the escape.
+        LegacyOctal(u8, u8),
         // Skips one character.
         Skip,
     }
@@ -158,16 +159,22 @@ pub fn unescape_js_string(text: TokenText) -> Text {
                                 state = State::HexEscape(0, 0);
                                 continue;
                             }
-                            '0' => {
+                            '0'..='7' => {
+                                let value = c as u8 - b'0';
                                 if remainder
                                     .as_bytes()
                                     .get(next_byte_index)
-                                    .is_some_and(u8::is_ascii_digit)
+                                    .is_some_and(|lookahead| (b'0'..=b'7').contains(lookahead))
                                 {
-                                    state = State::LegacyOctal;
+                                    // A leading digit of 0 to 3 allows two more
+                                    // octal digits, and a leading digit of 4 to
+                                    // 7 allows one more, so the decoded value
+                                    // always fits in a single byte.
+                                    let remaining = if value <= 3 { 2 } else { 1 };
+                                    state = State::LegacyOctal(value, remaining);
                                     continue;
                                 } else {
-                                    '\0'
+                                    char::from(value)
                                 }
                             }
                             '\r' => {
@@ -227,11 +234,32 @@ pub fn unescape_js_string(text: TokenText) -> Text {
                             state = State::HexEscape(1, value);
                         }
                     }
-                    State::LegacyOctal => {
-                        // legacy octals are not allowed in strict mode, and
-                        // so far we only use this function for modules...
-                        unimplemented!()
-                    }
+                    State::LegacyOctal(value, remaining) => match c {
+                        '0'..='7' => {
+                            let value = value * 8 + (c as u8 - b'0');
+                            let remaining = remaining - 1;
+                            if remaining > 0
+                                && remainder
+                                    .as_bytes()
+                                    .get(next_byte_index)
+                                    .is_some_and(|lookahead| (b'0'..=b'7').contains(lookahead))
+                            {
+                                state = State::LegacyOctal(value, remaining);
+                            } else {
+                                string.push(char::from(value));
+                                state = State::Normal;
+                            }
+                        }
+                        // The state is only entered behind an octal-digit
+                        // lookahead, so a non-octal character cannot be
+                        // consumed here. Keep the decoded value if a future
+                        // call site ever breaks that invariant.
+                        _ => {
+                            string.push(char::from(value));
+                            string.push(c);
+                            state = State::Normal;
+                        }
+                    },
                     State::Normal if c == '\\' => state = State::Escaped,
                     State::Normal => string.push(c),
                     State::Skip => {
@@ -260,7 +288,18 @@ mod test {
             ("\\x41\\x42\\x43", "ABC"),
             ("\\u0041\\u0042\\u0043", "ABC"),
             ("\\u{1F600}\\u{1F601}", "😀😁"),
-            //("\\0\\07\\77", "\0\u{07}\u{3F}"), TODO: legacy octals
+            ("\\0\\07\\77", "\0\u{07}\u{3F}"), // Legacy octals
+            ("\\01", "\u{01}"),
+            ("\\07", "\u{07}"),
+            ("\\08", "\u{0}8"), // \0 is the null escape, 8 is a literal digit
+            ("\\09", "\u{0}9"),
+            ("\\018", "\u{01}8"),
+            ("\\377", "\u{ff}"),
+            ("\\400", " 0"), // 4 to 7 allow only two digits, so 0 stays literal
+            ("\\777", "?7"),
+            ("\\7", "\u{07}"),
+            ("\\0777", "?7"), // The fourth digit stays literal
+            ("\\1011", "A1"),
             ("\\b\\f\\n\\r\\t\\v", "\x08\x0C\n\r\t\x0B"),
             ("\\\r\n\n", "\n"), // Line continuations
             ("Hello, 😀\\u{1F601}\\0", "Hello, 😀😁\0"),
