@@ -2011,6 +2011,57 @@ fn process_file_is_stateless_and_reports_diagnostics_for_final_output() {
     );
 }
 
+/// The fixes of `useAriaActivedescendantWithTabindex` and
+/// `noNoninteractiveTabindex` undo each other: the first adds a `tabIndex`
+/// attribute to the element, the second removes it again. Applying fixes
+/// must stop with a conflicting-fixes error instead of looping forever.
+#[test]
+fn fix_file_stops_when_rule_fixes_undo_each_other() {
+    const PATH: &str = "/project/file.tsx";
+    const SOURCE: &str = "<div aria-activedescendant=\"x\">hi</div>\n";
+
+    let fs = MemoryFileSystem::default();
+    fs.insert(Utf8PathBuf::from(PATH), SOURCE.as_bytes());
+    let (workspace, project_key) = setup_workspace_and_open_project(fs, "/project");
+    workspace
+        .open_file(OpenFileParams {
+            project_key,
+            path: BiomePath::new(PATH),
+            content: FileContent::from_client(SOURCE),
+            document_file_source: None,
+            persist_node_cache: false,
+            inline_config: None,
+            editor_features: None,
+        })
+        .unwrap();
+
+    let add_tabindex =
+        AnalyzerSelector::from_str("lint/a11y/useAriaActivedescendantWithTabindex").unwrap();
+    let remove_tabindex = AnalyzerSelector::from_str("lint/a11y/noNoninteractiveTabindex").unwrap();
+    let result = workspace.fix_file(FixFileParams {
+        project_key,
+        path: BiomePath::new(PATH),
+        fix_file_mode: FixFileMode::SafeAndUnsafeFixes,
+        should_format: false,
+        only: vec![add_tabindex, remove_tabindex],
+        skip: vec![],
+        enabled_rules: vec![add_tabindex, remove_tabindex],
+        rule_categories: RuleCategoriesBuilder::default().with_lint().build(),
+        suppression_reason: None,
+        inline_config: None,
+    });
+
+    assert!(
+        matches!(
+            result,
+            Err(WorkspaceError::RuleError(
+                RuleError::ConflictingRuleFixesError { .. }
+            ))
+        ),
+        "expected a conflicting rule fixes error, got {result:?}"
+    );
+}
+
 /// Changing the parser options of a project parses its open documents again,
 /// without a change from the client.
 #[test]

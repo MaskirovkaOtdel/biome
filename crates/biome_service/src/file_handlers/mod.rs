@@ -1118,10 +1118,21 @@ pub(crate) struct ProcessFixAll<'a> {
     skipped_suggested_fixes: u32,
     actions: Vec<FixAction>,
     growth_guard: GrowthGuard,
+    /// The source texts the file has already had during this session,
+    /// starting with the text the session was opened with. A batch of
+    /// fixes that produces a text from this set undoes an earlier batch,
+    /// so the fixes of the involved rules keep undoing each other and
+    /// the session would loop forever.
+    ///
+    /// This retains one text per applied batch for the duration of the
+    /// session, like the host texts tracked for embedded snippets in
+    /// the workspace server. The texts are compared exactly, so a
+    /// repeated text always means a repeated batch.
+    seen_texts: FxHashSet<String>,
 }
 
 impl<'a> ProcessFixAll<'a> {
-    pub(crate) fn new(params: &'a FixAllParams, syntax_len: u32) -> Self {
+    pub(crate) fn new(params: &'a FixAllParams, initial_text: String) -> Self {
         Self {
             fix_file_mode: &params.fix_file_mode,
             withhold_fixes: params.withhold_fixes,
@@ -1129,8 +1140,24 @@ impl<'a> ProcessFixAll<'a> {
             rules: params.settings.linter_rules(),
             skipped_suggested_fixes: 0,
             actions: Vec::new(),
-            growth_guard: GrowthGuard::new(syntax_len),
+            growth_guard: GrowthGuard::new(initial_text.len() as u32),
+            seen_texts: FxHashSet::from_iter([initial_text]),
         }
+    }
+
+    /// Builds the error reported when the applied fixes undo each other,
+    /// naming the rules whose fixes were applied most recently.
+    fn conflicting_fixes_error(&self) -> WorkspaceError {
+        let seen_rules: HashSet<_> = self
+            .actions
+            .iter()
+            .rev()
+            .take(10)
+            .filter_map(|action| action.rule_name.clone())
+            .collect();
+        WorkspaceError::RuleError(RuleError::ConflictingRuleFixesError {
+            rules: seen_rules.into_iter().collect(),
+        })
     }
 
     /// Returns whether a fix has been applied.
@@ -1292,6 +1319,7 @@ impl<'a> ProcessFixAll<'a> {
 
         let (root, text_range_and_edit) = master.commit_with_text_range_and_edit(true);
         if let Some((range, _)) = text_range_and_edit {
+            let new_text = root.to_string();
             let Some(curr_len) = update_tree_return_text_len(root) else {
                 return Err(WorkspaceError::RuleError(
                     RuleError::ReplacedRootWithNonRootError {
@@ -1308,18 +1336,11 @@ impl<'a> ProcessFixAll<'a> {
             }
 
             if !self.growth_guard.check(curr_len) {
-                let seen_rules: HashSet<_> = self
-                    .actions
-                    .iter()
-                    .rev()
-                    .take(10)
-                    .filter_map(|a| a.rule_name.clone())
-                    .collect();
-                return Err(WorkspaceError::RuleError(
-                    RuleError::ConflictingRuleFixesError {
-                        rules: seen_rules.into_iter().collect(),
-                    },
-                ));
+                return Err(self.conflicting_fixes_error());
+            }
+
+            if !self.seen_texts.insert(new_text) {
+                return Err(self.conflicting_fixes_error());
             }
         }
 
@@ -1331,27 +1352,18 @@ impl<'a> ProcessFixAll<'a> {
     pub(crate) fn record_text_edit_fix(
         &mut self,
         range: TextRange,
-        new_text_len: u32,
+        new_text: &str,
         rule_name: Option<(&'static str, &'static str)>,
     ) -> Result<(), WorkspaceError> {
         self.actions.push(FixAction {
             rule_name: rule_name.map(|(g, r)| (Cow::Borrowed(g), Cow::Borrowed(r))),
             range,
         });
-        if !self.growth_guard.check(new_text_len) {
-            return Err(WorkspaceError::RuleError(
-                RuleError::ConflictingRuleFixesError {
-                    rules: self
-                        .actions
-                        .iter()
-                        .rev()
-                        .take(10)
-                        .filter_map(|action| action.rule_name.clone())
-                        .collect::<HashSet<_>>()
-                        .into_iter()
-                        .collect(),
-                },
-            ));
+        if !self.growth_guard.check(new_text.len() as u32) {
+            return Err(self.conflicting_fixes_error());
+        }
+        if !self.seen_texts.insert(new_text.to_string()) {
+            return Err(self.conflicting_fixes_error());
         }
         Ok(())
     }
@@ -1367,7 +1379,7 @@ impl<'a> ProcessFixAll<'a> {
         if new_text == current_text {
             return Ok(None);
         }
-        self.record_text_edit_fix(range, new_text.len() as u32, Some(("plugin", "anonymous")))?;
+        self.record_text_edit_fix(range, &new_text, Some(("plugin", "anonymous")))?;
         Ok(Some(new_text))
     }
 

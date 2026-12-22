@@ -912,8 +912,7 @@ pub(crate) fn fix_all(
         range: None,
     };
 
-    let mut process_fix_all =
-        ProcessFixAll::new(&params, tree.syntax().text_range_with_trivia().len().into());
+    let mut process_fix_all = ProcessFixAll::new(&params, tree.syntax().to_string());
     let file_source = params
         .document_file_source
         .to_markdown_file_source()

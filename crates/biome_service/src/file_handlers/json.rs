@@ -922,8 +922,7 @@ pub(crate) fn fix_all(
         return Err(extension_error(params.biome_path));
     };
 
-    let mut process_fix_all =
-        ProcessFixAll::new(&params, tree.syntax().text_range_with_trivia().len().into());
+    let mut process_fix_all = ProcessFixAll::new(&params, tree.syntax().to_string());
 
     if matches!(params.fix_file_mode, FixFileMode::ApplySuppressions) {
         loop {
