@@ -4,6 +4,10 @@ expression: valid.astro
 ---
 # Input
 ```astro
+---
+const link = { href: '/about' };
+---
+
 <!-- should not generate diagnostics -->
 <a href="#id">ok</a>
 <a href="https://example.com">ok</a>
@@ -15,5 +19,6 @@ expression: valid.astro
 
 <!-- A spread attribute can provide the attribute -->
 <a {...Astro.props}>Docs</a>
+<a {...link}>About</a>
 
 ```
