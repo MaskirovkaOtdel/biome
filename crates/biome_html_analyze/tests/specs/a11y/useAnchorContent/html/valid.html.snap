@@ -39,6 +39,15 @@ expression: valid.html
 <!-- Anchor with both aria-label and title -->
 <a aria-label="Home" title="Navigate home">Home</a>
 
+<!-- Anchor whose only accessible name is an aria-label -->
+<a aria-label="Navigate to home"></a>
+
+<!-- Self-closing anchor with an aria-label -->
+<a aria-label="Home" />
+
+<!-- Anchor with an aria-label and only hidden content -->
+<a aria-label="Home"><span aria-hidden="true">Home</span></a>
+
 <!-- A slot renders the content that the page passes to the custom element -->
 <template><a href="/docs"><slot name="label"></slot></a></template>
 

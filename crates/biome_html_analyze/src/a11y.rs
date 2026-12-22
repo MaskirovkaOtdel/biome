@@ -41,21 +41,19 @@ fn is_strict_true_value(attribute: &AnyHtmlAttribute) -> bool {
 ///
 /// Returns `false` for attributes with no value, empty strings, or whitespace-only values.
 fn has_non_empty_value(attribute: &AnyHtmlAttribute) -> bool {
-    match attribute {
-        AnyHtmlAttribute::HtmlAttribute(html_attribute) => {
-            if html_attribute.initializer().is_none() {
-                return false;
-            }
-            if let Some(static_value) = html_attribute.as_static_value()
-                && let Some(static_value) = static_value.as_string_constant()
-            {
-                return !static_value.trim().is_empty();
-            }
-            true
-        }
-        // Vue directives always have a bound expression, so always non-empty
-        _ => true,
+    if let AnyHtmlAttribute::HtmlAttribute(html_attribute) = attribute
+        && html_attribute.initializer().is_none()
+    {
+        return false;
     }
+    // A bound expression can still be a static string constant,
+    // e.g. `:aria-label="''"`, so it goes through the same check.
+    if let Some(static_value) = attribute.as_static_value()
+        && let Some(static_value) = static_value.as_string_constant()
+    {
+        return !static_value.trim().is_empty();
+    }
+    true
 }
 
 /// Checks if an attribute value matches the expected string (case-insensitive).
@@ -146,10 +144,7 @@ pub(crate) fn has_non_empty_attribute(element: &AnyHtmlTagElement, name: &str) -
         return false;
     };
 
-    match attr {
-        AnyHtmlAttribute::HtmlAttribute(_) => has_non_empty_value(&attr),
-        _ => true,
-    }
+    has_non_empty_value(&attr)
 }
 
 /// Returns `true` if the element has all of the named attributes with non-empty values.

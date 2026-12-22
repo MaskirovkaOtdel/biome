@@ -30,6 +30,10 @@
 <a aria-label="Navigate to dashboard">Dashboard</a>
 <a title="Go to settings page">Settings</a>
 
+<!-- An aria-label alone gives the anchor an accessible name -->
+<a aria-label="Navigate to dashboard"></a>
+<a aria-label={label} />
+
 <!-- A slot renders the content that the parent passes -->
 <a href="/docs"><slot /></a>
 <a href="/docs"><slot name="label"></slot></a>

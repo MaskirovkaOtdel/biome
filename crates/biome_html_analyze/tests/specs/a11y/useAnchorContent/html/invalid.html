@@ -55,14 +55,10 @@
 <!-- Hidden input is not accessible -->
 <a><input type="hidden" /></a>
 
-<!-- Labels alone do not provide anchor content -->
-<a aria-label="Navigate to home page"></a>
+<!-- title and aria-labelledby alone do not provide anchor content -->
 <a title="Go to homepage"></a>
-<a aria-label="Home" title="Navigate home"></a>
 <a aria-labelledby="home-label"></a>
-<a aria-label="Home" />
 <a title="Home">    </a>
-<a aria-label="Home"><span aria-hidden="true">Home</span></a>
 
 <!-- A hidden slot hides the content that the page passes to the custom element -->
 <template><a href="/docs"><slot name="label" aria-hidden="true"></slot></a></template>

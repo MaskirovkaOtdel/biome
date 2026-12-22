@@ -34,12 +34,14 @@ expression: invalid.astro
 <!-- Hidden input is not accessible -->
 <a><input type="hidden" /></a>
 
-<!-- Labels alone do not provide anchor content -->
-<a aria-label="Navigate to dashboard"></a>
+<!-- title and aria-labelledby alone do not provide anchor content -->
 <a title="Go to settings page"></a>
 <a aria-labelledby="dashboard-label"></a>
-<a aria-label={label} />
 <a title={label}>    </a>
+
+<!-- An aria-label set to an empty string provides no accessible name -->
+<a aria-label={""}></a>
+<a aria-label={"   "}></a>
 
 <!-- Image component with an explicit closing tag and no usable alt -->
 <a><Image></Image></a>
@@ -312,7 +314,7 @@ invalid.astro:29:1 lint/a11y/useAnchorContent ━━━━━━━━━━━�
   > 29 │ <a><input type="hidden" /></a>
        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     30 │ 
-    31 │ <!-- Labels alone do not provide anchor content -->
+    31 │ <!-- title and aria-labelledby alone do not provide anchor content -->
   
   i All links on a page should have content that is accessible to screen readers.
   
@@ -330,11 +332,11 @@ invalid.astro:32:1 lint/a11y/useAnchorContent ━━━━━━━━━━━�
 
   × Provide screen reader accessible content when using a elements.
   
-    31 │ <!-- Labels alone do not provide anchor content -->
-  > 32 │ <a aria-label="Navigate to dashboard"></a>
-       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    33 │ <a title="Go to settings page"></a>
-    34 │ <a aria-labelledby="dashboard-label"></a>
+    31 │ <!-- title and aria-labelledby alone do not provide anchor content -->
+  > 32 │ <a title="Go to settings page"></a>
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    33 │ <a aria-labelledby="dashboard-label"></a>
+    34 │ <a title={label}>    </a>
   
   i All links on a page should have content that is accessible to screen readers.
   
@@ -352,12 +354,12 @@ invalid.astro:33:1 lint/a11y/useAnchorContent ━━━━━━━━━━━�
 
   × Provide screen reader accessible content when using a elements.
   
-    31 │ <!-- Labels alone do not provide anchor content -->
-    32 │ <a aria-label="Navigate to dashboard"></a>
-  > 33 │ <a title="Go to settings page"></a>
-       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    34 │ <a aria-labelledby="dashboard-label"></a>
-    35 │ <a aria-label={label} />
+    31 │ <!-- title and aria-labelledby alone do not provide anchor content -->
+    32 │ <a title="Go to settings page"></a>
+  > 33 │ <a aria-labelledby="dashboard-label"></a>
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    34 │ <a title={label}>    </a>
+    35 │ 
   
   i All links on a page should have content that is accessible to screen readers.
   
@@ -375,58 +377,12 @@ invalid.astro:34:1 lint/a11y/useAnchorContent ━━━━━━━━━━━�
 
   × Provide screen reader accessible content when using a elements.
   
-    32 │ <a aria-label="Navigate to dashboard"></a>
-    33 │ <a title="Go to settings page"></a>
-  > 34 │ <a aria-labelledby="dashboard-label"></a>
-       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    35 │ <a aria-label={label} />
-    36 │ <a title={label}>    </a>
-  
-  i All links on a page should have content that is accessible to screen readers.
-  
-  i Accessible content refers to digital content that is designed and structured in a way that makes it easy for people with disabilities to access, understand, and interact with using assistive technologies.
-  
-  i Follow these links for more information,
-     WCAG 2.4.4
-     WCAG 4.1.2
-  
-
-```
-
-```
-invalid.astro:35:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  × Provide screen reader accessible content when using a elements.
-  
-    33 │ <a title="Go to settings page"></a>
-    34 │ <a aria-labelledby="dashboard-label"></a>
-  > 35 │ <a aria-label={label} />
-       │ ^^^^^^^^^^^^^^^^^^^^^^^^
-    36 │ <a title={label}>    </a>
-    37 │ 
-  
-  i All links on a page should have content that is accessible to screen readers.
-  
-  i Accessible content refers to digital content that is designed and structured in a way that makes it easy for people with disabilities to access, understand, and interact with using assistive technologies.
-  
-  i Follow these links for more information,
-     WCAG 2.4.4
-     WCAG 4.1.2
-  
-
-```
-
-```
-invalid.astro:36:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  × Provide screen reader accessible content when using a elements.
-  
-    34 │ <a aria-labelledby="dashboard-label"></a>
-    35 │ <a aria-label={label} />
-  > 36 │ <a title={label}>    </a>
+    32 │ <a title="Go to settings page"></a>
+    33 │ <a aria-labelledby="dashboard-label"></a>
+  > 34 │ <a title={label}>    </a>
        │ ^^^^^^^^^^^^^^^^^^^^^^^^^
-    37 │ 
-    38 │ <!-- Image component with an explicit closing tag and no usable alt -->
+    35 │ 
+    36 │ <!-- An aria-label set to an empty string provides no accessible name -->
   
   i All links on a page should have content that is accessible to screen readers.
   
@@ -440,15 +396,15 @@ invalid.astro:36:1 lint/a11y/useAnchorContent ━━━━━━━━━━━�
 ```
 
 ```
-invalid.astro:39:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+invalid.astro:37:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   × Provide screen reader accessible content when using a elements.
   
-    38 │ <!-- Image component with an explicit closing tag and no usable alt -->
-  > 39 │ <a><Image></Image></a>
-       │ ^^^^^^^^^^^^^^^^^^^^^^
-    40 │ <a><Image alt=""></Image></a>
-    41 │ 
+    36 │ <!-- An aria-label set to an empty string provides no accessible name -->
+  > 37 │ <a aria-label={""}></a>
+       │ ^^^^^^^^^^^^^^^^^^^^^^^
+    38 │ <a aria-label={"   "}></a>
+    39 │ 
   
   i All links on a page should have content that is accessible to screen readers.
   
@@ -462,37 +418,82 @@ invalid.astro:39:1 lint/a11y/useAnchorContent ━━━━━━━━━━━�
 ```
 
 ```
-invalid.astro:40:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+invalid.astro:38:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   × Provide screen reader accessible content when using a elements.
   
-    38 │ <!-- Image component with an explicit closing tag and no usable alt -->
-    39 │ <a><Image></Image></a>
-  > 40 │ <a><Image alt=""></Image></a>
-       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    41 │ 
-    42 │ <!-- Image does not render its children -->
-  
-  i All links on a page should have content that is accessible to screen readers.
-  
-  i Accessible content refers to digital content that is designed and structured in a way that makes it easy for people with disabilities to access, understand, and interact with using assistive technologies.
-  
-  i Follow these links for more information,
-     WCAG 2.4.4
-     WCAG 4.1.2
-  
-
-```
-
-```
-invalid.astro:43:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  × Provide screen reader accessible content when using a elements.
-  
-    42 │ <!-- Image does not render its children -->
-  > 43 │ <a><Image>Home</Image></a>
+    36 │ <!-- An aria-label set to an empty string provides no accessible name -->
+    37 │ <a aria-label={""}></a>
+  > 38 │ <a aria-label={"   "}></a>
        │ ^^^^^^^^^^^^^^^^^^^^^^^^^^
-    44 │ 
+    39 │ 
+    40 │ <!-- Image component with an explicit closing tag and no usable alt -->
+  
+  i All links on a page should have content that is accessible to screen readers.
+  
+  i Accessible content refers to digital content that is designed and structured in a way that makes it easy for people with disabilities to access, understand, and interact with using assistive technologies.
+  
+  i Follow these links for more information,
+     WCAG 2.4.4
+     WCAG 4.1.2
+  
+
+```
+
+```
+invalid.astro:41:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Provide screen reader accessible content when using a elements.
+  
+    40 │ <!-- Image component with an explicit closing tag and no usable alt -->
+  > 41 │ <a><Image></Image></a>
+       │ ^^^^^^^^^^^^^^^^^^^^^^
+    42 │ <a><Image alt=""></Image></a>
+    43 │ 
+  
+  i All links on a page should have content that is accessible to screen readers.
+  
+  i Accessible content refers to digital content that is designed and structured in a way that makes it easy for people with disabilities to access, understand, and interact with using assistive technologies.
+  
+  i Follow these links for more information,
+     WCAG 2.4.4
+     WCAG 4.1.2
+  
+
+```
+
+```
+invalid.astro:42:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Provide screen reader accessible content when using a elements.
+  
+    40 │ <!-- Image component with an explicit closing tag and no usable alt -->
+    41 │ <a><Image></Image></a>
+  > 42 │ <a><Image alt=""></Image></a>
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    43 │ 
+    44 │ <!-- Image does not render its children -->
+  
+  i All links on a page should have content that is accessible to screen readers.
+  
+  i Accessible content refers to digital content that is designed and structured in a way that makes it easy for people with disabilities to access, understand, and interact with using assistive technologies.
+  
+  i Follow these links for more information,
+     WCAG 2.4.4
+     WCAG 4.1.2
+  
+
+```
+
+```
+invalid.astro:45:1 lint/a11y/useAnchorContent ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Provide screen reader accessible content when using a elements.
+  
+    44 │ <!-- Image does not render its children -->
+  > 45 │ <a><Image>Home</Image></a>
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    46 │ 
   
   i All links on a page should have content that is accessible to screen readers.
   

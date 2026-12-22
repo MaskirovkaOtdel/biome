@@ -19,12 +19,14 @@
 <!-- Hidden input is not accessible -->
 <a><input type="hidden" /></a>
 
-<!-- Labels alone do not provide anchor content -->
-<a aria-label="Navigate to dashboard"></a>
+<!-- title and aria-labelledby alone do not provide anchor content -->
 <a title="Go to settings page"></a>
 <a aria-labelledby="dashboard-label"></a>
-<a aria-label={label} />
 <a title={label}>    </a>
+
+<!-- An aria-label set to an empty string provides no accessible name -->
+<a aria-label={""}></a>
+<a aria-label={"   "}></a>
 
 <!-- A hidden component cannot provide accessible content -->
 <a><CustomIcon aria-hidden="true"></CustomIcon></a>
