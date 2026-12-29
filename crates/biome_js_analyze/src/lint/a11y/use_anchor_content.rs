@@ -19,7 +19,8 @@ declare_lint_rule! {
     ///
     /// Accessible means the content is not hidden using the `aria-hidden` attribute.
     /// Anchor tags should have text content that describes the link destination for screen reader users.
-    /// An `aria-label`, `aria-labelledby`, or `title` attribute alone doesn't satisfy this rule.
+    /// A non-empty `aria-label` attribute alone satisfies this rule, because it gives the anchor an accessible name.
+    /// An `aria-labelledby` or `title` attribute alone doesn't satisfy this rule.
     ///
     /// ## Examples
     ///
@@ -49,6 +50,10 @@ declare_lint_rule! {
     ///
     /// ```jsx
     /// <a>content</a>
+    /// ```
+    ///
+    /// ```jsx
+    /// <a aria-label="Navigate to home"></a>
     /// ```
     ///
     /// ```jsx
@@ -179,8 +184,10 @@ impl Rule for UseAnchorContent {
 
 /// check if the node has a valid anchor attribute
 fn has_valid_anchor_content(node: &AnyJsxElement) -> bool {
-    node.find_attribute_by_name("dangerouslySetInnerHTML")
-        .is_some()
+    has_non_empty_aria_label(node)
+        || node
+            .find_attribute_by_name("dangerouslySetInnerHTML")
+            .is_some()
         || node.find_attribute_by_name("innerHTML").is_some()
         || node
             .find_attribute_by_name("children")
@@ -193,6 +200,29 @@ fn has_valid_anchor_content(node: &AnyJsxElement) -> bool {
                     .is_none_or(|attribute| !attribute.is_falsy())
             })
         || node.has_spread_prop()
+}
+
+/// Returns `true` if the element has an `aria-label` attribute with a non-empty value.
+///
+/// A non-empty `aria-label` gives the anchor an accessible name, so it satisfies the rule
+/// even when the anchor has no content. Statically known string values are checked for
+/// emptiness; whitespace-only values are considered empty. Statically known falsy values
+/// such as `null`, `undefined`, and `false` provide no label. Any other value, such as a
+/// dynamic expression, can't be proven empty, so it is treated as non-empty.
+fn has_non_empty_aria_label(node: &AnyJsxElement) -> bool {
+    let Some(attribute) = node.find_attribute_by_name("aria-label") else {
+        return false;
+    };
+    if attribute.initializer().is_none() {
+        return false;
+    }
+    if let Some(static_value) = attribute.as_static_value() {
+        if let Some(text) = static_value.as_string_constant() {
+            return !text.trim().is_empty();
+        }
+        return !static_value.is_falsy();
+    }
+    true
 }
 
 /// Returns true when the `<a>` element is the value of a JSX attribute on a custom component.
